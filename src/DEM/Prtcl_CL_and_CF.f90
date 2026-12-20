@@ -8,7 +8,7 @@ module Prtcl_CL_and_CF
   use Prtcl_Variables
   use Prtcl_Parameters
 #ifdef CFDACM
-  use m_Parameters,only:dtMax
+  use m_Parameters,only:dtMax,FluidDensity,xnu
   use m_Decomp2d,only: nrank,nproc
 #elif CFDDEM
   use m_Decomp2d,only: nrank,nproc
@@ -744,9 +744,6 @@ contains
     type(real3)::Norm_v,Veli,Velj,Rvei,Rvej,Vrij,Vel_w,Vij_n,Vij_t,Ovlp_t,Fnij,Ftij,Moment!,Mrij,W_hat
 #ifdef CFDACM
     real(RK)::TCollision
-#ifdef MTSA
-    real(RK)::massi, Estar
-#endif
 #endif
 
     Prop_ij=DEMProperty%Prtcl_BnryProp(GPrtcl_pType(pid), GPrtcl_pType(pjd))
@@ -758,10 +755,6 @@ contains
     Posj= GPrtcl_PosR(pjd)
     ri= Posi%w; rj= Posj%w
     Norm_v= Posj.nv.Posi  ! Normal vector, Posj-Posi
-#ifdef MTSA
-    massi = DEMProperty%Prtcl_PureProp(GPrtcl_pType(pid))%Mass
-    Estar = Prop_ij%YoungsModulus_Coe
-#endif
 
 #define ContactForce_PP
 #ifdef CFDACM
@@ -787,9 +780,6 @@ contains
     type(real3)::Norm_v,Veli,Velj,Rvei,Rvej,Vrij,Vel_w,Vij_n,Vij_t,Ovlp_t,Fnij,Ftij,Moment!,Mrij,W_hat
 #ifdef CFDACM
     real(RK)::TCollision
-#ifdef MTSA
-    real(RK)::massi, Estar
-#endif
 #endif
 
     Prop_ij=DEMProperty%Prtcl_BnryProp(GPrtcl_pType(pid), GhostP_pType(pjd))
@@ -802,10 +792,6 @@ contains
       Posj= GhostP_PosR(pjd)
       ri= Posi%w; rj= Posj%w
       Norm_v= Posj.nv.Posi  ! Normal vector, Posj-Posi
-#ifdef MTSA
-      massi = DEMProperty%Prtcl_PureProp(GPrtcl_pType(pid))%Mass
-      Estar = Prop_ij%YoungsModulus_Coe
-#endif
 
 #define ContactForce_PPG
 #ifdef CFDACM
@@ -848,12 +834,19 @@ contains
     type(real3)::Norm_v,Veli,Velj,Rvei,Rvej,Vrij,Vel_w,Vij_n,Vij_t,Ovlp_t,Fnij,Ftij,Moment!,Mrij,W_hat
 #ifdef CFDACM
     real(RK)::TCollision
-#ifdef MTSA
-    real(RK)::massi, Estar
-#endif
 #endif
 
     Prop_ij=DEMProperty%Prtcl_BnryProp(GPrtcl_pType(pid), GPFix_pType(pjd))
+#ifdef MTSA
+    ! The fixed sphere has infinite translational and rotational inertia.
+    Vel_in=DEMProperty%Prtcl_PureProp(GPrtcl_pType(pid))%Mass/Prop_ij%MassEff
+    Prop_ij%MassEff=Prop_ij%MassEff*Vel_in
+    Prop_ij%MassEff_t=Prop_ij%MassEff_t*Vel_in
+    Prop_ij%StiffnessCoe_n=Prop_ij%StiffnessCoe_n*Vel_in
+    Prop_ij%DampingCoe_n=Prop_ij%DampingCoe_n*Vel_in
+    Prop_ij%StiffnessCoe_t=Prop_ij%StiffnessCoe_t*Vel_in
+    Prop_ij%DampingCoe_t=Prop_ij%DampingCoe_t*Vel_in
+#endif
     Veli= GPrtcl_linVel(1,pid)
     Velj= zero_r3
     Rvei= GPrtcl_rotVel(1,pid)
@@ -862,10 +855,6 @@ contains
     Posj= GPFix_PosR(pjd)
     ri= Posi%w; rj= Posj%w
     Norm_v= Posj.nv.Posi  ! Normal vector, Posj-Posi
-#ifdef MTSA
-      massi = DEMProperty%Prtcl_PureProp(GPrtcl_pType(pid))%Mass
-      Estar = Prop_ij%YoungsModulus_Coe
-#endif
 
 #define ContactForce_PPFix_W
 #ifdef CFDACM
@@ -891,9 +880,6 @@ contains
     type(real3)::Veli,Velj,Rvei,Rvej,Vrij,Vel_w,Vij_n,Vij_t,Ovlp_t,Fnij,Ftij,Moment!,Mrij,W_hat
 #ifdef CFDACM
     real(RK)::TCollision
-#ifdef MTSA
-    real(RK)::massi, Estar
-#endif
 #endif
         
     Prop_ij = DEMProperty%PrtclWall_BnryProp(GPrtcl_pType(pid),DEMGeometry%pWall(mwi)%wall_Type)
@@ -905,10 +891,6 @@ contains
     rj= 1.00E20_RK*ri
     ! since the normal vector points from particle i to j we must negate the normal vector
     Norm_v = (-1.0_RK)*Norm_v
-#ifdef MTSA
-      massi = DEMProperty%Prtcl_PureProp(GPrtcl_pType(pid))%Mass
-      Estar = Prop_ij%YoungsModulus_Coe
-#endif
     
 #define ContactForce_PPFix_W
 #ifdef CFDACM
@@ -968,7 +950,11 @@ contains
     Vij_n = ((GPrtcl_linVel(1,pid)-GPrtcl_linVel(1,pjd)) .dot. Norm_v)*Norm_v
 
     ! Here lubrication force is regarded as a special type of "contact force"
+#ifdef MTSA
+    LubForce=MTSA_LubCoeff(ovrlp,2.0_RK*DEMProperty%Prtcl_BnryProp(pt_i,pt_j)%RadEff,.false.)*Vij_n
+#else
     LubForce= LubCoe_pp(pt_i,pt_j)*Vij_n
+#endif
     GPrtcl_cntctForce(pid) = GPrtcl_cntctForce(pid) - LubForce
     GPrtcl_cntctForce(pjd) = GPrtcl_cntctForce(pjd) + LubForce
 #endif
@@ -1021,7 +1007,11 @@ contains
     Vij_n = ((GPrtcl_linVel(1,pid)-GhostP_linVel(gjd)) .dot. Norm_v)*Norm_v
 
     ! Here lubrication force is regarded as a special type of "contact force"
+#ifdef MTSA
+    LubForce=MTSA_LubCoeff(ovrlp,2.0_RK*DEMProperty%Prtcl_BnryProp(pt_i,pt_j)%RadEff,.false.)*Vij_n
+#else
     LubForce= LubCoe_pp(pt_i,pt_j)*Vij_n
+#endif
     GPrtcl_cntctForce(pid) = GPrtcl_cntctForce(pid) - LubForce
 #endif
   end subroutine CL_AddLubForcePPG
@@ -1048,7 +1038,11 @@ contains
     Vij_n = (GPrtcl_linVel(1,pid) .dot. Norm_v)*Norm_v
 
     ! Here lubrication force is regarded as a special type of "contact force"
+#ifdef MTSA
+    LubForce=MTSA_LubCoeff(ovrlp,2.0_RK*DEMProperty%Prtcl_BnryProp(pt_i,pt_j)%RadEff,.false.)*Vij_n
+#else
     LubForce= LubCoe_pp(pt_i,pt_j)*Vij_n
+#endif
     GPrtcl_cntctForce(pid) = GPrtcl_cntctForce(pid) -LubForce
   end subroutine CL_AddLubForcePPFix
 
@@ -1069,9 +1063,51 @@ contains
     Vij_n = ((GPrtcl_linVel(1,pid)- DEMGeometry%pWall(mwi)%trans_vel) .dot. Norm_v)*Norm_v
 
     ! Here lubrication force is regarded as a special type of "contact force"
+#ifdef MTSA
+    LubForce=MTSA_LubCoeff(ovrlp,GPrtcl_PosR(pid)%w,.true.)*Vij_n
+#else
     LubForce= LubCoe_pw(GPrtcl_pType(pid)) *Vij_n
+#endif
     GPrtcl_cntctForce(pid) = GPrtcl_cntctForce(pid) -LubForce
   end subroutine CL_AddLubForcePW
+#endif
+#ifdef MTSA
+  real(RK) function MTSAContactTime(mass,diameter,elasticity,impactSpeed) result(tc)
+    real(RK),intent(in)::mass,diameter,elasticity,impactSpeed
+    tc=7.894_RK*(mass**2/(elasticity**2*max(impactSpeed,MinImpactSpeed)*diameter))**0.2_RK
+  end function MTSAContactTime
+
+  real(RK) function MTSA_LubCoeff(gap,radius,iswall) result(coefficient)
+    real(RK),intent(in)::gap,radius
+    logical,intent(in)::iswall
+    real(RK)::epsilon,cutoff,roughness,lambda,lambdaCutoff
+
+    coefficient=0.0_RK
+    if(DryBenchmark) return
+    if(iswall) then
+      cutoff=LubCutoffPW
+      roughness=LubRoughnessPW
+    else
+      cutoff=LubCutoffPP
+      roughness=LubRoughnessPP
+    endif
+    epsilon=gap/radius
+    if(epsilon<0.0_RK .or. epsilon>=cutoff) return
+    epsilon=max(epsilon,roughness)
+    lambda=MTSA_LubAmplification(epsilon,iswall)
+    lambdaCutoff=MTSA_LubAmplification(cutoff,iswall)
+    coefficient=6.0_RK*PI*FluidDensity*xnu*radius*(lambda-lambdaCutoff)
+  end function MTSA_LubCoeff
+
+  pure real(RK) function MTSA_LubAmplification(epsilon,iswall) result(lambda)
+    real(RK),intent(in)::epsilon
+    logical,intent(in)::iswall
+    if(iswall) then
+      lambda=1.0_RK/epsilon-log(epsilon)/5.0_RK-epsilon*log(epsilon)/21.0_RK
+    else
+      lambda=0.5_RK/epsilon-0.45_RK*log(epsilon)-(3.0_RK/56.0_RK)*epsilon*log(epsilon)
+    endif
+  end function MTSA_LubAmplification
 #endif
 end module Prtcl_CL_and_CF
 #ifdef DEM_ncv_Allowed

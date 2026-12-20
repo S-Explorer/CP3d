@@ -1,0 +1,40 @@
+{
+  "kind": "PP",
+  "variant": "MTSA",
+  "mode": "paper",
+  "diameter": 0.0127,
+  "density": 7780,
+  "fluid_density": 1125,
+  "dynamic_viscosity": 0.045,
+  "velocity_in": 0.158,
+  "stokes": 38.54653827160494,
+  "dry_restitution": 0.97,
+  "sampling_frequency": 100,
+  "collision_time": 0.00010506821725860804,
+  "Rf": 1,
+  "Ri": 4,
+  "Rm": 40,
+  "dt": 0.00010506821725860804,
+  "nSubF": 4,
+  "nSubC": 10,
+  "scheme": "RK2",
+  "grid": [
+    120,
+    480,
+    120
+  ],
+  "domain": [
+    0.07619999999999999,
+    0.30479999999999996,
+    0.07619999999999999
+  ],
+  "steps": 17132,
+  "rows": 4,
+  "cols": 4,
+  "trace_every": 10,
+  "paper_stokes_label": 34.3,
+  "dem_steps_per_stage_fpi": [
+    10,
+    10
+  ]
+}

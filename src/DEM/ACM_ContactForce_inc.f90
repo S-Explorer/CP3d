@@ -23,7 +23,15 @@
     select case(DEM_opt%CF_Type)
     case(ACM_LSD)
 #ifdef MTSA
-      TCollision = 7.894 * (massi**2 / (Estar**2 * abs(vrn) * ri * 2.0_8))**(0.2_8)
+      ! Eq. (17): use the incoming normal speed for the entire contact.
+      ! Effective mass/radius give a symmetric extension for unequal spheres.
+#ifdef ContactForce_PPFix_W
+      TCollision=MTSAContactTime(Prop_ij%MassEff,2.0_RK*Prop_ij%RadEff, &
+                                 Prop_ij%YoungsModulus_Coe,VelRel_Init(ind))
+#else
+      TCollision=MTSAContactTime(2.0_RK*Prop_ij%MassEff,4.0_RK*Prop_ij%RadEff, &
+                                 Prop_ij%YoungsModulus_Coe,VelRel_Init(ind))
+#endif
 #endif
       if(VelRel_Init(ind)>Prop_ij%Vel_Crit) then
         GPrtcl_HighSt(pid)="Y"
@@ -92,7 +100,11 @@
     if(ft>ft_fric) then
       ft_fric = Prop_ij%FrictionCoe_k* abs(fn)
       Ftij =(ft_fric/ft)*Ftij
+#ifdef MTSA
+      Ovlp_t =(1.0_RK/k_t)*(Ftij-d_t*Vij_t)
+#else
       Ovlp_t =(1.0_RK/k_t)*Ftij           ! Caution Here !
+#endif
     endif
     
     ! Computing rolling resistance torque acting on spheres

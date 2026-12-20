@@ -93,7 +93,7 @@ contains
     ! locals
     real(RK)::FrictionCoe_s_PP,FrictionCoe_k_PP,RestitutionCoe_n_PP
 #ifdef MTSA
-    real(RK)::RestitutionCoe_t_PP
+    real(RK)::RestitutionCoe_t_PP=0.39_RK
 #endif
     real(RK),dimension(:),allocatable:: Bin_Divided,Density,Diameter,YoungsModulus_P,PoissonRatio_P
 #ifdef MTSA
@@ -221,8 +221,13 @@ contains
 #endif
         this%Prtcl_BnryProp(i,j)= Bnry  
 #ifdef CFDACM
+#ifdef MTSA
+        dlub_pp(i,j)=LubCutoffPP*2.0_RK*Bnry%RadEff
+        LubCoe_pp(i,j)=0.0_RK
+#else
         dlub_pp(i,j)= Lub_ratio* dxyz
         LubCoe_pp(i,j)= Klub_pp*xnu*FluidDensity*Bnry%RadEff*Bnry%RadEff/dlub_pp(i,j)
+#endif
 #endif
       enddo
     enddo
@@ -258,7 +263,7 @@ contains
     real(RK)::FrictionCoe_s_PW,FrictionCoe_k_PW,RestitutionCoe_n_PW
     real(RK),dimension(:),allocatable:: YoungsModulus_W,PoissonRatio_W
 #ifdef MTSA
-    real(RK)::RestitutionCoe_t_PW
+    real(RK)::RestitutionCoe_t_PW=0.39_RK
     namelist /WallPhysicalProperty/YoungsModulus_W,PoissonRatio_W,FrictionCoe_s_PW,FrictionCoe_k_PW,RestitutionCoe_n_PW,RestitutionCoe_t_PW
 #else
     namelist /WallPhysicalProperty/YoungsModulus_W,PoissonRatio_W,FrictionCoe_s_PW,FrictionCoe_k_PW,RestitutionCoe_n_PW
@@ -304,8 +309,13 @@ contains
 #endif
       enddo
 #ifdef CFDACM
+#ifdef MTSA
+      dlub_pw(i)=LubCutoffPW*pari%Radius
+      LubCoe_pw(i)=0.0_RK
+#else
       dlub_pw(i)  = Lub_ratio*(dx*dyUniform*dz)**(0.333333333333333333_RK)
       LubCoe_pw(i)= Klub_pw*xnu*FluidDensity*(this%Prtcl_PureProp(i)%Radius)**2/dlub_pw(i)
+#endif
 #endif
     enddo       
   end subroutine InitWallProperty
@@ -336,9 +346,6 @@ contains
     if(.not.iswall) then
       Bnry%RadEff = (pari%Radius*parj%Radius)/(pari%Radius +parj%Radius)
       Bnry%MassEff= (pari%Mass  *parj%Mass  )/(pari%Mass   +parj%Mass )
-#ifdef MTSA
-      Bnry%MassEff_t = Bnry%MassEff / (1 + 5/2)
-#endif
     else
       Bnry%RadEff = pari%Radius
       Bnry%MassEff= pari%Mass         
@@ -346,6 +353,11 @@ contains
     Bnry%RestitutionCoe_n = RestitutionCoe_n
 #ifdef MTSA
     Bnry%RestitutionCoe_t = RestitutionCoe_t
+    Bnry%MassEff_t = (2.0_RK/7.0_RK)*Bnry%MassEff
+    if(RestitutionCoe_n<=0.0_RK .or. RestitutionCoe_n>1.0_RK .or. &
+       RestitutionCoe_t<=0.0_RK .or. RestitutionCoe_t>1.0_RK .or. &
+       pari%YoungsModulus<=0.0_RK .or. parj%YoungsModulus<=0.0_RK) &
+      call DEMLogInfo%CheckForError(ErrT_Abort,"clc_BnryPrtcl_Prop","Invalid MTSA restitution or elastic modulus")
 #endif
     Bnry%FrictionCoe_s = FrictionCoe_s
     Bnry%FrictionCoe_k = FrictionCoe_k
@@ -374,7 +386,10 @@ contains
 #ifdef CFDACM
     if(DEM_Opt%CF_Type == ACM_LSD) then      ! Costa et al./Physics Review E 92,053012 (2015)
 #ifdef MTSA
-      Bnry%YoungsModulus_Coe = YoungSModEff
+      ! Zhu & Hu (2023), Eq. (18). The Hertz modulus above is retained
+      ! for the other DEM models.
+      Bnry%YoungsModulus_Coe = PI/((1.0_RK+pri**2)/pari%YoungsModulus + &
+                                 (1.0_RK+prj**2)/parj%YoungsModulus)
       Bnry%StiffnessCoe_n = Bnry%MassEff * (PI**2 + log(RestitutionCoe_n)**2)
       Bnry%DampingCoe_n   = -2.0_RK * Bnry%MassEff * log(RestitutionCoe_n)
       Bnry%StiffnessCoe_t = Bnry%MassEff_t * (PI**2 + log(RestitutionCoe_t)**2)
@@ -398,6 +413,11 @@ contains
     endif
     DensityEff= (pari%Density * parj%Density)/(pari%Density + parj%Density)
     Vel_Crit= 4.5_RK*St_Crit*FluidDensity*xnu/(Bnry%RadEff*DensityEff)
+#ifdef MTSA
+    ! For equal moving spheres, RadEff=R/2 and DensityEff=rho_p/2.
+    ! Recover St=rho_p*D_p*u/(9*mu), as for a sphere impacting a wall.
+    if(.not.iswall) Vel_Crit=0.25_RK*Vel_Crit
+#endif
     if(IsDryColl) then
       Bnry%Vel_Crit= Vel_Crit
     else

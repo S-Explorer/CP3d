@@ -6,6 +6,10 @@ module Prtcl_Parameters
 #endif
 #ifdef CFDACM
   use m_Decomp2d,only: nrank
+#ifdef MTSA
+  use mpi
+  use m_Parameters,only: iadvance,RestartFlagCFD=>RestartFlag
+#endif
   use m_Parameters,only: dtMax,ifirst,ilast,BackupFreq,SaveVisu,xlx,yly,zlz,BcOption,ischeme,FI_AB2,FI_RK2,FI_RK3
 #endif
   implicit none
@@ -34,15 +38,28 @@ module Prtcl_Parameters
   real(RK),public::Klub_pp, Klub_pw,Lub_ratio,Ndt_coll,St_Crit
   logical,public::UpdateACMflag,IsDryColl,IsAddFluidPressureGradient
   integer,public::icouple,nForcingExtra,IBM_Scheme,idem_advance_start(3),idem_advance_end(3)
+  integer,public::DEM_output_stride
 #ifdef MTSA
-  integer,public:: nSubF, nSubC ! mtsa parameters
-#if defined(TwoParticleCollision) || defined(ParticleWallCollision)
-  real(RK),public:: velocity_in
+  ! Counts per CFD Runge-Kutta stage (nominal time steps before stage scaling).
+  integer,public:: nSubF=1, nSubC=1, MTSA_steps_per_flow, MTSA_DEM_steps(3)
+  real(RK),public:: MinImpactSpeed=1.0E-6_RK
+  real(RK),public:: LubCutoffPP=0.025_RK, LubCutoffPW=0.075_RK
+  real(RK),public:: LubRoughnessPP=0.0001_RK, LubRoughnessPW=0.0008_RK
+  ! Optional benchmark: 0 = general simulation, 1 = PP, 2 = PW.
+#if defined(TwoParticleCollision)
+  integer,public:: CollisionTest=1
+#elif defined(ParticleWallCollision)
+  integer,public:: CollisionTest=2
+#else
+  integer,public:: CollisionTest=0
 #endif
+  real(RK),public:: velocity_in=0.0_RK
+  logical,public:: DryBenchmark=.false., StartWithImpactVelocity=.false.
+  integer,public:: TraceEvery=0
 #endif
 #endif
 #ifdef CFDDEM
-  integer,public::  icouple
+  integer,public::  icouple,DEM_output_stride
   real(RK),public:: RatioSR                            ! search radius ratio
   real(RK),public:: FluidAccCoe,SaffmanConst
   logical,public::  IsAddFluidPressureGradient,UpdateDEMflag
@@ -111,6 +128,14 @@ module Prtcl_Parameters
   end type DEMS_Options
   type(DEMS_Options),public::  DEM_opt
 contains
+#ifdef MTSA
+  subroutine MTSA_InputError(message)
+    character(*),intent(in)::message
+    integer::ierror
+    if(nrank==0) print *, "MTSA: ",message
+    call MPI_ABORT(MPI_COMM_WORLD,1,ierror)
+  end subroutine MTSA_InputError
+#endif
 
   !**********************************************************************
   ! DO_ReadDEMOption
@@ -158,10 +183,9 @@ contains
 #endif
 
 #ifdef MTSA
-    NAMELIST/MTSAOptions/ nSubF, nSubC
-#if defined(TwoParticleCollision) || defined(ParticleWallCollision)
+    NAMELIST/MTSAOptions/ nSubF, nSubC, MinImpactSpeed, LubCutoffPP, LubCutoffPW, &
+                         LubRoughnessPP,LubRoughnessPW,CollisionTest,velocity_in,DryBenchmark,StartWithImpactVelocity,TraceEvery
     NAMELIST/TPC/ velocity_in
-#endif
 #endif
 
     open(newunit=nUnitFile, file=chFile, status='old',form='formatted',IOSTAT=ierror)
@@ -175,6 +199,7 @@ contains
     read(nUnitFile, nml=CFDDEMCoupling)
     rewind(nUnitFile)
     read(nUnitFile, nml=BassetOptions )
+    DEM_output_stride=icouple
     dtDEM     =  dtMax/real(icouple,kind=RK)
     ifirstDEM =  icouple*(ifirst-1)+1
     ilastDEM  =  icouple* ilast
@@ -197,6 +222,7 @@ contains
 #ifdef CFDACM
     rewind(nUnitFile)
     read(nUnitFile, nml=CFDACMCoupling)
+#ifndef MTSA
     if(ischeme==FI_RK2 .and. mod(icouple, 2)/=0 .and. nrank==0) then
       print*,"icouple WRONG!!! icouple must be multiple of  2 for FI_RK2 scheme"; STOP
     endif
@@ -221,22 +247,58 @@ contains
       idem_advance_end(2)  =icouple_sub*10
       idem_advance_end(3)  =icouple_sub*15
     endif
-#ifndef MTSA
-      dtDEM = dtMax/real(icouple,kind=RK)
+    DEM_output_stride=icouple
+    dtDEM = dtMax/real(icouple,kind=RK)
+    ifirstDEM = icouple*(ifirst-1)+1
+    ilastDEM = icouple*ilast
+    BackupFreqDEM = icouple*BackupFreq
+    SaveVisuDEM = icouple*SaveVisu
 #else
-      read(nUnitFile, nml=MTSAOptions)
-      dtDEM = dtMax/real(icouple*nSubF*nSubC,kind=RK) ! AB2: icouple = 1
-#if defined(TwoParticleCollision) || defined(ParticleWallCollision)
-      read(nUnitFile, nml=TPC)
-#endif
-#endif
-    ifirstDEM =  icouple*(ifirst-1)+1
-    ilastDEM  =  icouple* ilast
-    BackupFreqDEM = icouple* BackupFreq
-    SaveVisuDEM   = icouple* SaveVisu
-#ifdef MTSA
-    BackupFreqDEM = icouple * BackupFreq * nSubC * nSubF
-    SaveVisuDEM   = icouple* SaveVisu * nSubC * nSubF
+    rewind(nUnitFile)
+    read(nUnitFile, nml=MTSAOptions, iostat=ierror)
+    if(ierror/=0) call MTSA_InputError("Invalid or missing MTSAOptions")
+    if(CollisionTest/=0 .and. velocity_in<=0.0_RK) then
+      rewind(nUnitFile)
+      read(nUnitFile,nml=TPC,iostat=ierror) ! legacy benchmark input
+      if(ierror/=0) call MTSA_InputError("Specify positive velocity_in in MTSAOptions")
+    endif
+    if(nSubF<1 .or. nSubC<1 .or. icouple/=1 .or. dtMax<=0.0_RK) &
+      call MTSA_InputError("Require positive nSubF, nSubC, dtMax and icouple=1")
+    if(IBM_Scheme<0 .or. IBM_Scheme>1) call MTSA_InputError("MTSA requires explicit IBM (0 or 1)")
+    if(nForcingExtra<0 .or. St_Crit<0.0_RK .or. MinImpactSpeed<=0.0_RK) &
+      call MTSA_InputError("Invalid forcing count, St_Crit or MinImpactSpeed")
+    if(LubRoughnessPP<=0.0_RK .or. LubRoughnessPP>=LubCutoffPP .or. &
+       LubRoughnessPW<=0.0_RK .or. LubRoughnessPW>=LubCutoffPW) &
+      call MTSA_InputError("Require 0 < lubrication roughness < cutoff")
+    if(CollisionTest<0 .or. CollisionTest>2 .or. TraceEvery<0) &
+      call MTSA_InputError("Invalid benchmark or trace option")
+    if(RestartFlag .neqv. RestartFlagCFD) call MTSA_InputError("CFD and DEM RestartFlag must agree")
+    if(CollisionTest/=0) then
+      if(velocity_in<=0.0_RK .or. numPrtclFix/=0 .or. .not.UpdateACMflag) &
+        call MTSA_InputError("Collision test requires positive velocity, moving particles and UpdateACMflag=T")
+      if((CollisionTest==1 .and. numPrtcl/=2) .or. (CollisionTest==2 .and. numPrtcl/=1)) &
+        call MTSA_InputError("PP test requires two particles; PW test requires one")
+    elseif(DryBenchmark) then
+      call MTSA_InputError("DryBenchmark requires CollisionTest=1 or 2")
+    endif
+    ! Particle motion uses one forward Euler update per substep. The CFD stage
+    ! coefficient scales its duration in ChannelACM_Iterate.
+    PI_Method=PIM_FE
+    PRI_Method=PIM_FE
+    MTSA_DEM_steps=0
+    MTSA_DEM_steps(1:iadvance)=nSubC
+    if(ischeme==FI_RK3) then
+      ! The RK3 stages cover 8/15, 2/15 and 5/15 of a flow step.
+      ! Allocate DEM substeps proportionally to keep their duration uniform.
+      MTSA_DEM_steps=[8,2,5]*((nSubC+4)/5)
+    endif
+    MTSA_steps_per_flow=nSubF*sum(MTSA_DEM_steps)
+    DEM_output_stride=MTSA_steps_per_flow
+    dtDEM=dtMax/real(MTSA_steps_per_flow,RK)
+    ifirstDEM=MTSA_steps_per_flow*(ifirst-1)+1
+    ilastDEM=MTSA_steps_per_flow*ilast
+    BackupFreqDEM=MTSA_steps_per_flow*BackupFreq
+    SaveVisuDEM=MTSA_steps_per_flow*SaveVisu
 #endif
     minpoint= (/0.0_RK, 0.0_RK,0.0_RK /)
     maxpoint= (/xlx, yly, zlz/)
@@ -250,13 +312,8 @@ contains
     this%numPrtcl    = numPrtcl
     this%numPrtclFix = numPrtclFix
     this%dt       = dtDEM
-#ifndef MTSA
     this%ifirst   = ifirstDEM
     this%ilast    = ilastDEM
-#else
-    this%ifirst   = ifirstDEM * nSubC * nSubF
-    this%ilast    = ilastDEM * nSubC * nSubF
-#endif
     this%gravity  = gravity
     this%SimDomain_min = minpoint
     this%SimDomain_max = maxpoint

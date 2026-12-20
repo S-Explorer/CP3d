@@ -113,6 +113,9 @@ contains
       endif
     endif
     if(DEM_Opt%numPrtclFix>0) call DEM_IO%ReadFixedCoord()
+#ifdef MTSA
+    call MTSA_InitBenchmark()
+#endif
     call MPI_BARRIER(MPI_COMM_WORLD,ierror)
     t_restart2=MPI_WTIME(); t_res_tot=t_restart2-t_restart1
 
@@ -189,7 +192,7 @@ contains
     call this%m_comm_exchange_timer%reset()
     call this%m_write_prtcl_timer%reset()
     
-    call DEM_IO%dump_visu((DEM_Opt%ifirst-1)/icouple)            
+    call DEM_IO%dump_visu((DEM_Opt%ifirst-1)/DEM_output_stride)
   end subroutine DEMS_Initialize
 
   !********************************************************************************
@@ -233,6 +236,9 @@ contains
     call this%m_integration_timer%start()
     iCountACM=iCountACM+1
     call Prtcl_Integrate(iCountACM)
+#ifdef MTSA
+    call MTSA_TraceBenchmark(itime)
+#endif
     call this%m_integration_timer%finish()
    
     ! inter-processor commucation for exchange
@@ -246,7 +252,7 @@ contains
     ! writing results to the output file and Restart file
     call this%m_write_prtcl_timer%start()
     call MPI_ALLREDUCE(GPrtcl_list%nlocal, DEM_Opt%np_InDomain, 1, int_type,MPI_SUM,MPI_COMM_WORLD,ierror)
-    if( mod(this%IterNumber,DEM_Opt%SaveVisu)== 0)   call DEM_IO%dump_visu(itime/icouple)
+    if( mod(this%IterNumber,DEM_Opt%SaveVisu)== 0)   call DEM_IO%dump_visu(itime/DEM_output_stride)
     if( mod(this%IterNumber,DumpPrtclFreq)== 0)      call WriteDumpCache(itime)
     if( mod(this%IterNumber,DEM_Opt%BackupFreq)== 0 .or. itime==DEM_Opt%ilast) then
       call DEM_IO%Write_Restart(itime)
@@ -339,6 +345,11 @@ contains
                             Ndt_coll,IsDryColl,St_Crit,IsAddFluidPressureGradient
 #endif
 
+#ifdef MTSA
+    NAMELIST/MTSAOptions/nSubF,nSubC,MinImpactSpeed,LubCutoffPP,LubCutoffPW, &
+                        LubRoughnessPP,LubRoughnessPW,CollisionTest,velocity_in,DryBenchmark,StartWithImpactVelocity,TraceEvery
+#endif
+
     RestartFlag = DEM_Opt%RestartFlag 
     numPrtcl    = DEM_Opt%numPrtcl   
     numPrtclFix = DEM_Opt%numPrtclFix  
@@ -380,6 +391,9 @@ contains
     write(DEMLogInfo%nUnit, nml=DEMOptions)
 #ifdef CFDACM
     write(DEMLogInfo%nUnit, nml=CFDACMCoupling)
+#ifdef MTSA
+    write(DEMLogInfo%nUnit, nml=MTSAOptions)
+#endif
 #endif
   end subroutine Write_DEM_Opt_to_Log
 end module Prtcl_System

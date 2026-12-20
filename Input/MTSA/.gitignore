@@ -1,0 +1,7 @@
+!*.py
+!README.md
+runs/
+__pycache__/
+**/CFD/
+**/ACM/Results/
+**/ACM/Restart/RestartFor*

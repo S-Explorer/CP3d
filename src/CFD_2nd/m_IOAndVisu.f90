@@ -16,7 +16,7 @@ module m_IOAndVisu
   logical:: save_ux,save_uy,save_uz,save_wx,save_wy,save_wz,save_wMag
   logical:: save_pr,save_Q_vor,save_lamda2,WriteHistOld,ReadHistOld
 
-  public:: InitVisu, dump_visu, read_restart, write_restart, Delete_Prev_Restart
+  public:: InitVisu, dump_visu, read_restart, write_restart, Delete_Prev_Restart, ReadHistOld
 
 contains
 

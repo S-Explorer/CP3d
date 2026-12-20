@@ -7,16 +7,16 @@
 &DEMOptions
 !======================================
  
-  RestartFlag = F                ! restart or not
+  RestartFlag = F ! restart or not
   numPrtcl    = 1                ! total particle number
   numPrtclFix = 0                ! total fixed particle number
-  gravity =   0.00 -9.81 0.00    ! gravity or other constant body forces (if any)
+  gravity =   0.0 -9.81 0.0 ! gravity or other constant body forces (if any)
 
   Prtcl_cs_ratio = 1.0  
   CS_Method  = 1       ! Contact search method (1: NBS_Munjiza; 2: NBS_Munjiza_Hrchl )
-  CF_Type    = 3       ! Contact force type (1:DEM_LSD; 2:DEM_nLin; 3:ACM_LSD; 4:ACM_nLin)
-  PI_Method  = 2       ! Integration scheme for translational motion ( 1:FE, 2:AB2, 3:AB3 )
-  PRI_Method = 2       ! Integration scheme for rotational motion ( 1:FE, 2:AB2, 3:AB3 )
+  CF_Type    = 3 ! Contact force type (1:DEM_LSD; 2:DEM_nLin; 3:ACM_LSD; 4:ACM_nLin)
+  PI_Method  = 1 ! Integration scheme for translational motion ( 1:FE, 2:AB2, 3:AB3 )
+  PRI_Method = 1 ! Integration scheme for rotational motion ( 1:FE, 2:AB2, 3:AB3 )
 
   numPrtcl_Type = 1    ! number of particle type
   numWall_type  = 1    ! number of wall type
@@ -30,7 +30,7 @@
   RunName  ="ParticleWall"        ! Run name
   ResultsDir = "./ACM/Results/"   ! Result directory
   RestartDir = "./ACM/Restart/"   ! Restart directory
-  Cmd_LFile_Freq  = 16000         ! Report frequency in the terminal is 500 time step
+  Cmd_LFile_Freq  = 62720 ! Report frequency in the terminal is 500 time step
   LF_file_lvl     = 5         ! Logfile report level 
   LF_cmdw_lvl     = 3         ! Terminal report level
 
@@ -44,7 +44,7 @@
 &ParticleIBMProperty
 !======================================
 
-  nPartition=254 
+  nPartition=1257
   RetractionRatio=0.2
 
 /End of NAMELIST "&ParticleIBMProperty"
@@ -54,16 +54,16 @@
 !======================================
 
   Bin_Divided = 1
-  Density  = 7780
+  Density  = 7800
   Diameter = 0.003
-  YoungsModulus_P = 55E+6
-  PoissonRatio_P  = 0.25
+  YoungsModulus_P = 200E9
+  PoissonRatio_P  = 0.3
   
   ! The following coefficinets are set to all the binary physical propertys for particle-particle group.
-  FrictionCoe_s_PP = 0.1
-  FrictionCoe_k_PP = 0.1
+  FrictionCoe_s_PP = 0.11
+  FrictionCoe_k_PP = 0.11
   RestitutionCoe_n_PP = 0.97
-  RestitutionCoe_t_PP = 0.39
+  RestitutionCoe_t_PP = 0.34
 
 /End of NAMELIST "&ParticlePhysicalProperty"
 
@@ -71,14 +71,14 @@
 &WallPhysicalProperty
 !======================================
 
-  YoungsModulus_W = 55E+6
-  PoissonRatio_W  = 0.25
+  YoungsModulus_W = 200E9
+  PoissonRatio_W  = 0.3
   
   ! The following coefficinets are set to all the binary physical propertys for particle-wall group.
-  FrictionCoe_s_PW = 0.1
-  FrictionCoe_k_PW = 0.1
+  FrictionCoe_s_PW = 0.11
+  FrictionCoe_k_PW = 0.11
   RestitutionCoe_n_PW = 0.97
-  RestitutionCoe_t_PW = 0.39
+  RestitutionCoe_t_PW = 0.34
 
 /End of NAMELIST "&WallPhysicalProperty"
 
@@ -87,7 +87,7 @@
 !======================================
 
  ! NOTE here: ONLY if GeometrySource = 1, this Namelist will work !!!
- nplane = 1  ! number of planes
+ nplane = 1 ! number of planes
 
 /End of NAMELIST "&GeometryMakingNumPlane"
 
@@ -116,19 +116,19 @@
 
   saveXDMFOnce    = T
 
-  save_ID         = F
+  save_ID         = T
   save_Diameter   = F
   save_UsrMark    = F
-  save_LinVel     = F
+  save_LinVel     = T
   save_RotVel     = F
-  save_CntctForce = F
+  save_CntctForce = T
 
   save_Type       = F
   save_LinAcc     = F
   save_Theta      = F
   save_RotAcc     = F
   save_Torque     = F
-  save_HighSt     = F
+  save_HighSt     = T
 
 /End of NAMELIST "&PrtclVisuOption"
 
@@ -173,19 +173,21 @@
   Ndt_coll=8.0    ! Number of fluid timesteps per collision
 
   IsDryColl= T    ! Turn off fluid forces for large St collsions
-  St_Crit  = 152  ! Critical Stokes numeber
+  St_Crit  = 5.0 ! Critical Stokes numeber
 
 /End of NAMELIST "&CFDACMCoupling"
 
 !=================
 &MTSAOptions
-!=================
-    nSubF = 1
-    nSubC = 20
-/End of NAMELIST "&MTSAOptions"
-
-!=================
-&TPC
-!=================
+    nSubF = 4
+    nSubC = 10
+    CollisionTest = 2
     velocity_in = 0.585
-/End of NAMELIST "&TPC"
+    DryBenchmark = F
+    StartWithImpactVelocity = F
+    TraceEvery = 10
+    LubCutoffPP = 0.025
+    LubCutoffPW = 0.075
+    LubRoughnessPP = 0.0001
+    LubRoughnessPW = 0.0008
+/

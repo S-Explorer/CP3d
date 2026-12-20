@@ -73,7 +73,7 @@ contains
     
     ! locals
     character(128)::XdmfFile
-    integer::nUnitFile,ierror,indent,nflds,ifld
+    integer::nUnitFile,ierror,indent,nflds,ifld,frameStep
 #ifdef CFDACM
     NAMELIST /PrtclVisuOption/ saveXDMFOnce,save_ID,save_Diameter,save_Type,save_UsrMark,save_LinVel,   &
                                save_LinAcc,save_Theta,save_RotVel,save_RotAcc,save_CntctForce,save_Torque,save_HighSt
@@ -103,7 +103,7 @@ contains
 
     ! Time series
     indent =  4
-    nflds = (DEM_Opt%ilast - DEM_Opt%ifirst +1)/DEM_Opt%SaveVisu  + 1
+    nflds = DEM_Opt%ilast/DEM_Opt%SaveVisu - (DEM_Opt%ifirst-1)/DEM_Opt%SaveVisu + 1
     write(nUnitFile,'(A)')repeat(' ',indent)//'<Grid Name="TimeSeries" GridType="Collection" CollectionType="Temporal">'
     indent = indent + 4
     write(nUnitFile,'(A)')repeat(' ',indent)//'<Time TimeType="List">'
@@ -111,10 +111,12 @@ contains
     write(nUnitFile,'(A,I6,A)')repeat(' ',indent)//'<DataItem Format="XML" NumberType="Int" Dimensions="',nflds,'">' 
     write(nUnitFile,'(A)',advance='no') repeat(' ',indent)
     do ifld = 1,nflds
+      frameStep=DEM_Opt%ifirst-1
+      if(ifld>1) frameStep=(frameStep/DEM_Opt%SaveVisu+ifld-1)*DEM_Opt%SaveVisu
 #if defined(CFDDEM) || defined(CFDACM)
-      write(nUnitFile,'(I9)',advance='no') ((ifld-1)*DEM_Opt%SaveVisu + DEM_Opt%ifirst-1)/icouple
+      write(nUnitFile,'(I9)',advance='no') frameStep/DEM_output_stride
 #else
-      write(nUnitFile,'(I9)',advance='no')  (ifld-1)*DEM_Opt%SaveVisu + DEM_Opt%ifirst-1
+      write(nUnitFile,'(I9)',advance='no')  frameStep
 #endif
     enddo
     write(nUnitFile,'(A)')repeat(' ',indent)//'</DataItem>'
@@ -124,10 +126,12 @@ contains
     if( .not. saveXDMFOnce) return
 
     do ifld = 1,nflds
+      frameStep=DEM_Opt%ifirst-1
+      if(ifld>1) frameStep=(frameStep/DEM_Opt%SaveVisu+ifld-1)*DEM_Opt%SaveVisu
 #if defined(CFDDEM) || defined(CFDACM)
-      call this%Write_XDMF(((ifld-1)*DEM_Opt%SaveVisu + DEM_Opt%ifirst-1)/icouple)
+      call this%Write_XDMF(frameStep/DEM_output_stride)
 #else
-      call this%Write_XDMF((ifld-1)*DEM_Opt%SaveVisu + DEM_Opt%ifirst-1)
+      call this%Write_XDMF(frameStep)
 #endif
     enddo
 
@@ -163,9 +167,9 @@ contains
       open(newunit=nUnit,file=trim(chFile),IOSTAT=ierror)
       close(unit=nUnit,status='delete',IOSTAT=ierror)
     endif
-    Prev_BackUp_itime = itime/icouple
+    Prev_BackUp_itime = itime/DEM_output_stride
 #elif CFDACM
-    Prev_BackUp_itime = itime/icouple
+    Prev_BackUp_itime = itime/DEM_output_stride
 #else
     Prev_BackUp_itime = itime
 #endif
@@ -318,23 +322,21 @@ contains
     integer(kind=8)::disp,disp_pos,disp_ncv,disp_CL,disp_TanStart,disp_Tan
     type(real4),dimension(:),allocatable::TanDel_Un
     integer,dimension(:),allocatable::CntctVec
-    integer::skip_time = 1
-#ifdef MTSA
-    skip_time = nSubC * nSubF
-#endif
-
-    itime = DEM_Opt%ifirst - skip_time
+    itime = DEM_Opt%ifirst - 1
     xSt=DEM_decomp%xSt; xEd=DEM_decomp%xEd
     ySt=DEM_decomp%ySt; yEd=DEM_decomp%yEd
     zSt=DEM_decomp%zSt; zEd=DEM_decomp%zEd
 #if defined(CFDDEM) || defined(CFDACM)
-    write(ch,'(I10.10)')itime/icouple
+    write(ch,'(I10.10)')itime/DEM_output_stride
 #else
     write(ch,'(I10.10)')itime
 #endif
     
     ! Begin to read Restart_Contact_List
     write(chFile,"(A)") trim(DEM_opt%RestartDir)//"RestartFor"//trim(DEM_opt%RunName)//trim(adjustl(ch))
+#ifdef MTSA
+    call MTSA_LegacyRestartName(chFile,itime)
+#endif
     open(newunit=nUnit,file=trim(chFile),status='old',form='unformatted',access='stream',action='read',IOSTAT=ierror)
     if(ierror/=0 .and. nrank==0) call DEMLogInfo%CheckForError(ErrT_Abort,"PIO_RestartCL","Cannot open file: "//trim(chFile))
     np= DEM_Opt%np_InDomain; disp=1_8 + int_byte  ! firstly skip the np_InDomain
@@ -517,7 +519,7 @@ contains
     else
       intVec=[0,0]
     endif
-    write(chFile,"(A,I10.10)") trim(DEM_opt%RestartDir)//"FixEdSpheresRestart",itime/icouple
+    write(chFile,"(A,I10.10)") trim(DEM_opt%RestartDir)//"FixEdSpheresRestart",itime/DEM_output_stride
     if(nrank==0) then
       open(newunit=fh,file=trim(chFile),status='replace',form='unformatted',access='stream',action='write',IOSTAT=ierror)
       write(fh,pos=1_8,IOSTAT=ierror) intVec(1:2)
@@ -612,7 +614,7 @@ contains
     ! PosD, id, pType
     pbyte=real_byte*5
 
-    write(chFile,'(I10.10)')(DEM_Opt%ifirst - 1)/icouple
+    write(chFile,'(I10.10)')(DEM_Opt%ifirst - 1)/DEM_output_stride
     write(chFile,"(A)") trim(DEM_opt%RestartDir)//"FixEdSpheresRestart"//trim(adjustl(chFile))
     open(newunit=nUnit,file=trim(chFile),status='old',form='unformatted',access='stream',action='read',position='append',IOSTAT=ierror)
     if(ierror/=0 .and. nrank==0) call DEMLogInfo%CheckForError(ErrT_Abort,"PIO_ReadFixEdRestart","Cannot open file:"//trim(chFile))
@@ -739,23 +741,21 @@ contains
     integer::nUnit,tsize,rsize,nlocal_sum,nreal3,itype
     integer::itime,ierror,nlocal,i,k,np,nLeft,nRead,int_t(3)
     integer(kind=MPI_OFFSET_KIND)::disp,disp_pos,disp_int,disp_real3
-    integer::skip_time=1
-#ifdef MTSA
-    skip_time = nSubC * nSubF
-#endif
-    
-    itime = DEM_Opt%ifirst - skip_time
+    itime = DEM_Opt%ifirst - 1
     xSt=DEM_decomp%xSt; xEd=DEM_decomp%xEd
     ySt=DEM_decomp%ySt; yEd=DEM_decomp%yEd
     zSt=DEM_decomp%zSt; zEd=DEM_decomp%zEd
 #if defined(CFDDEM) || defined(CFDACM)
-    write(ch,'(I10.10)')itime/icouple
+    write(ch,'(I10.10)')itime/DEM_output_stride
 #else
     write(ch,'(I10.10)')itime
 #endif
 
     ! Begin to read Restart_file
     write(chFile,"(A)") trim(DEM_opt%RestartDir)//"RestartFor"//trim(DEM_opt%RunName)//trim(adjustl(ch))
+#ifdef MTSA
+    call MTSA_LegacyRestartName(chFile,itime)
+#endif
     open(newunit=nUnit,file=trim(chFile),status='old',form='unformatted',access='stream',action='read',IOSTAT=ierror)
     if(ierror/=0 .and. nrank==0) call DEMLogInfo%CheckForError(ErrT_Abort,"PIO_Read_Restart","Cannot open file: "//trim(chFile))
     disp =1_8; read(nUnit,pos=disp,IOSTAT=ierror)np; disp=disp+int_byte
@@ -877,7 +877,7 @@ contains
     nlocal = GPrtcl_list%nlocal
     call GPPW_CntctList%Get_numCntcts(nCntct,nTanDel)    
 #if defined(CFDDEM) || defined(CFDACM)
-    write(ch,'(I10.10)')itime/icouple
+    write(ch,'(I10.10)')itime/DEM_output_stride
 #else
     write(ch,'(I10.10)')itime
 #endif
@@ -1474,4 +1474,15 @@ contains
     call MPI_TYPE_FREE(newtype,ierror)
     disp = disp+sizes(1)*sizes(2)*real3_byte
   end subroutine Prtcl_dump_real3_matrix
+#ifdef MTSA
+  subroutine MTSA_LegacyRestartName(filename,demStep)
+    character(*),intent(inout)::filename
+    integer,intent(in)::demStep
+    logical::exists
+    inquire(file=filename,exist=exists)
+    if(.not.exists) then
+      write(filename,'(A,I10.10)') trim(DEM_Opt%RestartDir)//"RestartFor"//trim(DEM_Opt%RunName),demStep
+    endif
+  end subroutine MTSA_LegacyRestartName
+#endif
 end module Prtcl_IOAndVisu

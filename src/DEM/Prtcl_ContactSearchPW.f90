@@ -9,6 +9,9 @@ module Prtcl_ContactSearchPW
   use Prtcl_Parameters
 #if defined(CFDDEM) || defined(CFDACM)
   use m_Decomp2d,only: nrank
+#ifdef MTSA
+  use m_Parameters,only:dtMax
+#endif
   use Prtcl_Decomp_2d,only:int_type,real_type
 #else
   use Prtcl_Decomp_2d,only:nrank,int_type,real_type
@@ -225,8 +228,15 @@ contains
     ! This equation has two roots, a positive and a negative
     ! we need the positive root
     if(nrank==0) then
-      t = (sqrt(max_v**2+ 2.0_RK*max_a*this%DeltaXmax1)-max_v)/max_a
+      ! Rationalized positive root is well defined for zero acceleration.
+      t = 2.0_RK*max(this%DeltaXmax1,0.0_RK)/ &
+          (sqrt(max_v**2+2.0_RK*max_a*max(this%DeltaXmax1,0.0_RK))+max_v)
+#ifdef MTSA
+      ! A later RK stage or CFL step may be larger than this DEM step.
+      numIter=max(int(t/(dtMax/real(nSubF*nSubC,RK))),1)
+#else
       numIter = max(int(t/DEM_opt%dt), 1)
+#endif
       numIter = min(numIter, DEM_opt%Wall_max_update_iter)
     endif
     call MPI_BCAST(numIter,1,int_type,0,MPI_COMM_WORLD,ierror)

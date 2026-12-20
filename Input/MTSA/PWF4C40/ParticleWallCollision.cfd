@@ -7,7 +7,7 @@
 &BasicParam
 !===================
 
-  RestartFlag = F          ! Restart or not
+  RestartFlag = F ! Restart or not
   IsUxConst= F
   ubulk = 0.0
 
@@ -15,29 +15,29 @@
   FlowType = 5
 
   ! Mesh options
-  xlx = 0.0384          ! domain length in x-dir
-  yly = 0.0768          ! domain length in y-dir 
-  zlz = 0.0384          ! domain length in z-dir
-  nxc =  256            ! grid point number in x-dir
-  nyc =  512            ! grid point number in y-dir
-  nzc =  256            ! grid point number in z-dir
+  xlx = 0.0384 ! domain length in x-dir
+  yly = 0.0768 ! domain length in y-dir
+  zlz = 0.0384 ! domain length in z-dir
+  nxc =  256 ! grid point number in x-dir
+  nyc =  512 ! grid point number in y-dir
+  nzc =  256 ! grid point number in z-dir
 
   ! Physical properties
-  xnu = 1.07E-5              ! kinematic viscosity
+  xnu = 1.06951871657754e-05 ! kinematic viscosity
   gravity =0.0 0.0 0.0    ! Gravity or  other constant body forces (if any)
-  FluidDensity = 935     ! Fluid density
+  FluidDensity = 935 ! Fluid density
 
   ! Time stepping 
-  dtMax= 1E-4           ! Maxium time step
+  dtMax= 1.912208056651322e-05 ! Maxium time step
   iCFL = 2                ! Use CFL condition to change time step dynamically( 1: yes, 2:no ).
   CFLc = 1.8              ! CFL parameter
-  ifirst= 1               ! First iteration
-  ilast = 2000            ! Last iteration
+  ifirst= 1 ! First iteration
+  ilast = 15689 ! Last iteration
 
   ! Numerical scheme options
-  ischeme = 1                 ! (1=AB2, 2=RK2, 3=RK3)
-  IsImplicit= 1               ! (0=full explicit, 1=partial implicit, 2=full implicit )
-  FFTW_plan_type = 1          ! (1=FFTW_MEASURE,  2=FFTW_ESTIMATE)
+  ischeme = 2 ! (1=AB2, 2=RK2, 3=RK3)
+  IsImplicit= 0 ! (0=full explicit, 1=partial implicit, 2=full implicit )
+  FFTW_plan_type = 2 ! (1=FFTW_MEASURE,  2=FFTW_ESTIMATE)
 
   ! Boundary conditions
   !  0: Periodic
@@ -54,14 +54,14 @@
   uzBcValue = 0.0,  0.0,  0.0,  0.0,  0.0,  0.0
 
   ! I/O, Statistics
-  ivstats  = 5                   ! time step interval for statistics calculation
-  saveStat = 1000                ! Output Statistics file frequency
-  SaveVisu = 1000               ! Output visulizing file frequency
-  BackupFreq = 1000             ! Output Restarting file frequency
+  ivstats  = 105 ! time step interval for statistics calculation
+  saveStat = 1046 ! Output Statistics file frequency
+  SaveVisu = 1046 ! Output visulizing file frequency
+  BackupFreq = 5230 ! Output Restarting file frequency
   RunName  = "ParticleWall"      ! Run name
   ResultsDir= "./CFD/Results/"   ! Result directory
   RestartDir= "./CFD/Restart/"   ! Restart directory
-  Cmd_LFile_Freq  = 100          ! Report frequency in the terminal
+  Cmd_LFile_Freq  = 784 ! Report frequency in the terminal
   LF_file_lvl     = 5            ! Logfile report level 
   LF_cmdw_lvl     = 3            ! Terminal report level
 

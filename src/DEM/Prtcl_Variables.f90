@@ -105,6 +105,12 @@ contains
     zst=DEM_decomp%zSt; zed=DEM_decomp%zEd
 
     ! step1: allocating memory for particles
+#ifdef MTSA
+    ! Keep the original ACM AB2 checkpoint layout. MTSA advances with Euler,
+    ! but retains the preceding state in the two existing history slots.
+    this%tsize=2
+    this%rsize=2
+#else
     if(DEM_opt%PI_Method==PIM_FE) then
       this%tsize=1
     elseif (DEM_opt%PI_Method==PIM_AB2) then
@@ -119,6 +125,7 @@ contains
     elseif(DEM_opt%PRI_Method==PIM_AB3) then
       this%rsize=3
     endif 
+#endif
 
     SimLen = DEM_Opt%SimDomain_max - DEM_Opt%SimDomain_min
     vol_tot= SimLen%x * SimLen%y * SimLen%z
